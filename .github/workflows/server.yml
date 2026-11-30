@@ -1,0 +1,189 @@
+# Builds the PSAXI-Offline server bundles (LandSandBoat + MariaDB + Node + PSA XI modules and
+# dashboard) for linux-x64 and windows-x64. See bundle/README.md.
+#
+# Artifacts: server-linux-x64 (psaxi-offline-server-linux-x64.tar.gz),
+#            server-windows-x64 (psaxi-offline-server-windows-x64.zip).
+name: Server bundle
+
+on:
+  workflow_dispatch:
+    inputs:
+      bundle_version:
+        description: 'Bundle version (default: UTC date, e.g. 2026.11.29.1804)'
+        required: false
+      psaxi_ref:
+        description: PlaySquadArcade/psaxi branch, tag or commit
+        required: false
+        default: main
+  workflow_call:
+    inputs:
+      bundle_version:
+        type: string
+        required: false
+      psaxi_ref:
+        type: string
+        required: false
+        default: main
+    secrets:
+      PSAXI_DEPLOY_KEY:
+        required: true
+    outputs:
+      bundle_version:
+        description: The version stamped into bundle.json
+        value: ${{ jobs.common.outputs.bundle_version }}
+      psaxi_ref:
+        description: psaxi commit the bundle was built from
+        value: ${{ jobs.common.outputs.psaxi_sha }}
+
+permissions:
+  contents: read
+
+jobs:
+  # Platform-independent part: LSB scripts/data/settings/modules, PSA XI modules (patched),
+  # NM boost, DB import files, settings/modules schemas, meshes, built web dashboard.
+  common:
+    runs-on: ubuntu-24.04
+    outputs:
+      bundle_version: ${{ steps.ver.outputs.version }}
+      psaxi_sha: ${{ steps.psaxi.outputs.sha }}
+      lsb_ref: ${{ steps.ver.outputs.lsb_ref }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Versions
+        id: ver
+        run: |
+          . bundle/versions.env
+          v="${{ inputs.bundle_version }}"
+          [ -n "$v" ] || v=$(date -u +%Y.%-m.%-d.%H%M)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "lsb_ref=$LSB_REF" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout psaxi (private)
+        uses: actions/checkout@v6
+        with:
+          repository: PlaySquadArcade/psaxi
+          ref: ${{ inputs.psaxi_ref || 'main' }}
+          ssh-key: ${{ secrets.PSAXI_DEPLOY_KEY }}
+          path: psaxi
+          persist-credentials: false
+
+      - id: psaxi
+        run: echo "sha=$(git -C psaxi rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout LandSandBoat
+        uses: actions/checkout@v6
+        with:
+          repository: LandSandBoat/server
+          ref: ${{ steps.ver.outputs.lsb_ref }}
+          path: lsb
+          persist-credentials: false
+
+      - name: Build common part
+        run: |
+          docker build -q -t psaxi-offline-luajit -f bundle/common/Dockerfile.luajit bundle/common
+          bundle/common/build-common.sh lsb psaxi common-out
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: server-common
+          path: common-out/server
+          compression-level: 1
+          retention-days: 3
+
+  build-linux:
+    needs: common
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Checkout LandSandBoat
+        uses: actions/checkout@v6
+        with:
+          repository: LandSandBoat/server
+          ref: ${{ needs.common.outputs.lsb_ref }}
+          path: lsb
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: server-common
+          path: common/server
+
+      - name: Restore compiler cache
+        uses: actions/cache@v5
+        with:
+          path: |
+            .lsb-cache/ccache
+            .lsb-cache/cpm
+          key: lsb-linux-${{ needs.common.outputs.lsb_ref }}-${{ hashFiles('bundle/linux/**', 'bundle/versions.env') }}
+          restore-keys: |
+            lsb-linux-${{ needs.common.outputs.lsb_ref }}-
+            lsb-linux-
+
+      - name: Build
+        env:
+          BUNDLE_VERSION: ${{ needs.common.outputs.bundle_version }}
+          LSB_CACHE_DIR: .lsb-cache
+        run: |
+          bundle/build-linux.sh --lsb lsb --common common --work .work
+          rm -rf .lsb-cache/build
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: server-linux-x64
+          path: dist/psaxi-offline-server-linux-x64.tar.gz
+          compression-level: 0
+
+  build-windows:
+    needs: common
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Checkout LandSandBoat
+        uses: actions/checkout@v6
+        with:
+          repository: LandSandBoat/server
+          ref: ${{ needs.common.outputs.lsb_ref }}
+          path: lsb
+          persist-credentials: false
+
+      - name: Setup MSVC
+        uses: TheMrMilchmann/setup-msvc-dev@v4
+        with:
+          arch: x64
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Setup sccache
+        uses: mozilla-actions/sccache-action@v0.0.10
+
+      - name: Cache CPM sources
+        uses: actions/cache@v5
+        with:
+          path: lsb/.cpm-cache
+          key: cpm-windows-${{ needs.common.outputs.lsb_ref }}
+          restore-keys: cpm-windows-
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: server-common
+          path: common/server
+
+      - name: Build
+        shell: pwsh
+        env:
+          BUNDLE_VERSION: ${{ needs.common.outputs.bundle_version }}
+          SCCACHE_GHA_ENABLED: "true"
+          CACHE_OPTION: sccache
+        run: .\bundle\build-windows.ps1 -Common common -Lsb lsb -Work .work
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: server-windows-x64
+          path: dist/psaxi-offline-server-windows-x64.zip
+          compression-level: 0

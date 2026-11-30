@@ -1,0 +1,9 @@
+node_modules/
+launcher/src-tauri/target/
+launcher/src-tauri/gen/
+dist/
+release/
+/out/
+art/
+*.log
+.env

@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PSAXI-Offline</title>
+  <!-- Same fonts as xi.playsquadarcade.com; falls back to Georgia / Segoe UI offline. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Upright:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <aside class="brand">
+      <div class="wordmark">
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <defs>
+            <linearGradient id="logo-g" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#f3d27a" /><stop offset="1" stop-color="#b8862b" />
+            </linearGradient>
+          </defs>
+          <path d="M32 4 L58 32 L32 60 L6 32 Z" fill="none" stroke="url(#logo-g)" stroke-width="5" />
+          <path d="M32 16 L46 32 L32 48 L18 32 Z" fill="url(#logo-g)" />
+        </svg>
+        <span>PSAXI <small>Offline</small></span>
+      </div>
+      <p class="eyebrow">PSA XI on your own PC</p>
+      <h1>Your own <em>Vana'diel</em>, offline or on your LAN.</h1>
+
+      <div class="status" id="status" data-state="checking" title="Local server status (click for the Server tab)">
+        <span class="dot"></span>
+        <span id="status-text">Checking…</span>
+      </div>
+
+      <nav class="tabs" role="tablist">
+        <button class="tab active" role="tab" data-tab="play">Play</button>
+        <button class="tab" role="tab" data-tab="server">Server</button>
+        <button class="tab" role="tab" data-tab="srvset">Server settings</button>
+        <button class="tab" role="tab" data-tab="accounts">Accounts</button>
+        <button class="tab" role="tab" data-tab="mods">Mods</button>
+        <button class="tab" role="tab" data-tab="settings">Settings</button>
+      </nav>
+
+      <p class="version">PSAXI-Offline v0.1.0</p>
+    </aside>
+
+    <main class="panel">
+      <div class="banner update" id="update-banner" hidden>
+        <div class="update-text">
+          <strong id="update-title"></strong>
+          <span id="update-detail"></span>
+          <div class="progress" id="update-progress" hidden><div class="bar" id="update-bar"></div></div>
+        </div>
+        <button type="button" class="primary small" id="update-btn" hidden></button>
+      </div>
+      <div class="banner" id="dir-banner" hidden>
+        <span id="dir-banner-text"></span>
+        <button class="link" data-goto="settings">Open Settings</button>
+      </div>
+      <div class="banner" id="bundle-banner" hidden>
+        <span id="bundle-banner-text"></span>
+        <button class="link" data-goto="server">Open Server</button>
+      </div>
+
+      <!-- PLAY -->
+      <section class="view active" id="view-play" role="tabpanel">
+        <h2>Play</h2>
+        <div class="segmented" role="radiogroup" aria-label="How to play">
+          <button type="button" data-mode="solo" title="Run the server on this PC, just for you">Solo</button>
+          <button type="button" data-mode="host" title="Run the server on this PC and let other PCs on your network join">Host LAN game</button>
+          <button type="button" data-mode="join" title="Play on another PC's PSAXI-Offline server">Join LAN game</button>
+        </div>
+        <p class="hint" id="mode-hint"></p>
+
+        <div class="stack" id="join-box" hidden>
+          <label>Host address
+            <div class="input-row">
+              <input id="join-address" spellcheck="false" placeholder="e.g. 192.168.1.20" />
+              <button type="button" class="secondary" id="lan-scan">Find LAN games</button>
+            </div>
+          </label>
+          <div id="lan-list" class="lan-list"></div>
+        </div>
+
+        <form id="form-play" autocomplete="off">
+          <div class="row">
+            <label>Username
+              <input id="play-user" name="username" maxlength="15" spellcheck="false" required />
+            </label>
+            <label>Password
+              <input id="play-pass" name="password" type="password" maxlength="32" />
+            </label>
+          </div>
+          <div class="checks">
+            <label class="check"><input type="checkbox" id="play-remember-pass" /> Remember password</label>
+            <label class="check" title="Start a second game window with a second account, e.g. to play two characters together">
+              <input type="checkbox" id="play-dual" /> Dual box (second character)
+            </label>
+          </div>
+          <div class="row" id="dual-box" hidden>
+            <label>Second username
+              <input id="play-user2" maxlength="15" spellcheck="false" />
+            </label>
+            <label>Second password
+              <input id="play-pass2" type="password" maxlength="32" />
+            </label>
+          </div>
+          <p class="hint" id="play-account-hint">New usernames are created automatically on your server the first time you play (3–15 letters/numbers, password 6–32 characters).</p>
+          <button class="primary big" id="play-btn" type="submit">Play</button>
+          <div class="progress" id="play-progress" hidden><div class="bar" id="play-bar"></div></div>
+          <p class="msg" id="play-msg" role="status"></p>
+        </form>
+      </section>
+
+      <!-- SERVER -->
+      <section class="view wide" id="view-server" role="tabpanel">
+        <div class="view-head">
+          <h2>Server</h2>
+          <span class="btns">
+            <button type="button" class="primary small" id="srv-start">Start</button>
+            <button type="button" class="secondary small" id="srv-restart">Restart</button>
+            <button type="button" class="secondary small" id="srv-stop">Stop</button>
+          </span>
+        </div>
+        <p class="msg status-line" id="srv-msg" role="status"></p>
+
+        <div class="group"><h3>Status</h3>
+          <div class="stack">
+            <p class="srv-phase" id="srv-phase">—</p>
+            <div id="srv-procs" class="procs"></div>
+            <p class="hint" id="srv-address"></p>
+            <div class="btns">
+              <button type="button" class="secondary small" id="srv-web">Open dashboard</button>
+              <button type="button" class="secondary small" id="srv-logs-dir">Open logs folder</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="group"><h3>Logs</h3>
+          <div class="stack">
+            <div class="input-row">
+              <select id="srv-log-name">
+                <option value="supervisor">Launcher (supervisor)</option>
+                <option value="mariadb.err">Database</option>
+                <option value="xi_connect">Login server</option>
+                <option value="xi_search">Search server</option>
+                <option value="xi_world">World server</option>
+                <option value="xi_map" selected>Map server</option>
+                <option value="web">Dashboard</option>
+              </select>
+              <button type="button" class="secondary" id="srv-log-refresh">Refresh</button>
+            </div>
+            <pre class="log" id="srv-log"></pre>
+          </div>
+        </div>
+
+        <div class="group"><h3>Server files</h3>
+          <div class="stack">
+            <p class="hint" id="srv-bundle"></p>
+            <div class="btns">
+              <button type="button" class="primary small" id="srv-install">Download the server</button>
+              <button type="button" class="secondary small" id="srv-check">Check for server update</button>
+              <button type="button" class="secondary small" id="srv-pick">Use a server folder…</button>
+            </div>
+            <div class="progress" id="srv-progress" hidden><div class="bar" id="srv-bar"></div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SERVER SETTINGS -->
+      <section class="view wide" id="view-srvset" role="tabpanel">
+        <div class="view-head">
+          <h2>Server settings</h2>
+          <span class="btns">
+            <button type="button" class="secondary small" id="ss-psa" title="Every setting back to the PSA XI server's values">PSA XI settings</button>
+            <button type="button" class="secondary small" id="ss-retail" title="LandSandBoat's own (retail-like) values for everything PSA XI changes">Retail settings</button>
+          </span>
+        </div>
+        <p class="hint lead">Changes save automatically and apply the next time the server starts. <button type="button" class="link" id="ss-restart">Restart the server now</button></p>
+        <p class="msg status-line" id="ss-msg" role="status"></p>
+        <div id="ss-curated"></div>
+        <div class="group"><h3>PSA XI modules</h3>
+          <p class="hint">Custom gameplay scripts of the PSA XI server. Turn off any you don't want.</p>
+          <div id="ss-modules" class="module-list"></div>
+        </div>
+        <div class="group"><h3>All LandSandBoat settings</h3>
+          <div class="stack">
+            <input id="ss-filter" placeholder="Search settings (e.g. exp, mog, crafting)…" spellcheck="false" />
+            <div id="ss-all" class="all-settings"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ACCOUNTS -->
+      <section class="view wide" id="view-accounts" role="tabpanel">
+        <h2>Accounts</h2>
+        <p class="hint lead" id="acc-target"></p>
+        <div class="group"><h3>Accounts on your server</h3>
+          <div class="stack">
+            <div id="acc-list"></div>
+            <div class="btns"><button type="button" class="secondary small" id="acc-refresh">Refresh</button></div>
+          </div>
+        </div>
+        <div class="group"><h3>Create account</h3>
+          <form id="form-create" autocomplete="off" class="stack">
+            <div class="row">
+              <label>Username <small>3–15 letters or numbers</small>
+                <input id="create-user" maxlength="15" spellcheck="false" required />
+              </label>
+              <label>Password <small>6–32 characters</small>
+                <input id="create-pass" type="password" maxlength="32" required />
+              </label>
+            </div>
+            <button class="primary" type="submit">Create account</button>
+            <p class="msg" id="create-msg" role="status"></p>
+          </form>
+        </div>
+        <div class="group"><h3>Change password</h3>
+          <form id="form-password" autocomplete="off" class="stack">
+            <div class="row">
+              <label>Username
+                <input id="pw-user" maxlength="15" spellcheck="false" required />
+              </label>
+              <label>Current password
+                <input id="pw-old" type="password" maxlength="32" required />
+              </label>
+            </div>
+            <div class="row">
+              <label>New password
+                <input id="pw-new" type="password" maxlength="32" required />
+              </label>
+              <label>Confirm new password
+                <input id="pw-new2" type="password" maxlength="32" required />
+              </label>
+            </div>
+            <input id="pw-otp" type="hidden" value="" />
+            <button class="primary" type="submit">Change password</button>
+            <p class="msg" id="pw-msg" role="status"></p>
+          </form>
+        </div>
+      </section>
+
+      <!-- MODS -->
+      <section class="view wide" id="view-mods" role="tabpanel">
+        <h2>Mods</h2>
+        <p class="hint lead">Client mods from your client source. Turning a mod on downloads it; mods load the next time you start the game.</p>
+        <p class="msg status-line" id="mods-msg" role="status"></p>
+        <div id="mods-list"></div>
+      </section>
+
+      <!-- SETTINGS (launcher + game) -->
+      <section class="view wide" id="view-settings" role="tabpanel">
+        <div class="view-head">
+          <h2>Settings</h2>
+          <button type="button" class="secondary small" id="game-reset">Reset game settings</button>
+        </div>
+        <p class="hint lead">Changes save automatically and apply the next time you press Play.</p>
+        <p class="msg status-line" id="settings-msg" role="status"></p>
+
+        <div class="group"><h3>Game client</h3>
+          <div class="stack">
+            <label>Client folder <small>any Ashita v4 FFXI client: PSA XI's or another server's</small>
+              <div class="input-row">
+                <input id="set-dir" spellcheck="false" placeholder="e.g. C:\Games\PSAXI" />
+                <button type="button" class="secondary" id="set-browse">Browse…</button>
+              </div>
+            </label>
+            <p class="hint" id="set-dir-state"></p>
+            <label>Client download address <small>where "Download the game" gets the client</small>
+              <div class="input-row">
+                <input id="set-client-source" spellcheck="false" />
+                <button type="button" class="secondary" id="set-client-source-reset">Default</button>
+              </div>
+            </label>
+            <button type="button" class="primary" id="upd-install" hidden>Download the game into this folder</button>
+            <details class="adv">
+              <summary>Other client sources</summary>
+              <div class="stack">
+                <label>Client source signing key <small>blank = PSA XI's key</small>
+                  <input id="set-client-key" spellcheck="false" placeholder="minisign public key (base64)" />
+                </label>
+                <label>Boot config
+                  <select id="set-boot"></select>
+                </label>
+                <label class="check"><input type="checkbox" id="set-legacy-login" /> Log in with --server/--user/--pass (older xiloader builds)</label>
+              </div>
+            </details>
+            <div class="update-row">
+              <span class="hint" id="upd-versions"></span>
+              <span class="btns">
+                <button type="button" class="secondary small" id="upd-repair" title="Re-checks every game file against the client source and re-downloads damaged or missing ones">Repair game files</button>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div class="group"><h3>Updates</h3>
+          <div class="stack">
+            <label class="check"><input type="checkbox" id="set-check-updates" /> Check for updates (launcher, server and game files)</label>
+            <p class="hint">Off: the launcher never goes online unless you press a download or check button.</p>
+            <label>Release address
+              <div class="input-row">
+                <input id="set-release-source" spellcheck="false" />
+                <button type="button" class="secondary" id="set-release-source-reset">Default</button>
+              </div>
+            </label>
+            <div class="btns"><button type="button" class="secondary small" id="upd-check">Check for updates now</button></div>
+          </div>
+        </div>
+
+        <div class="group"><h3>Launcher</h3>
+          <div class="stack">
+            <label class="check"><input type="checkbox" id="set-close" /> Close the launcher after the game starts (the server keeps running)</label>
+            <label class="check"><input type="checkbox" id="set-multi" /> Allow more than one game window</label>
+            <p class="hint" id="set-multi-hint" hidden>To add a window, press Play again with another account. Each window uses its own account.</p>
+            <div class="stack" id="set-runner-row" hidden>
+              <label>Run the game with
+                <select id="set-runner"></select>
+              </label>
+              <p class="hint" id="set-runner-hint"></p>
+            </div>
+            <p class="hint" id="set-paths"></p>
+          </div>
+        </div>
+
+        <div class="group"><h3>Frame rate</h3>
+          <div class="stack">
+            <label>Frame rate
+              <select id="set-fps">
+                <option value="30">30 FPS (original)</option>
+                <option value="60">60 FPS</option>
+                <option value="0">Uncapped (experimental)</option>
+                <option value="custom">Custom…</option>
+              </select>
+            </label>
+            <label id="set-fps-custom-row" hidden>Custom frame rate
+              <div class="input-row">
+                <input id="set-fps-custom" type="number" min="15" max="240" step="1" inputmode="numeric" />
+                <span class="unit">FPS</span>
+              </div>
+            </label>
+            <p class="hint" id="set-fps-hint"></p>
+          </div>
+        </div>
+
+        <div id="game-form"></div>
+      </section>
+    </main>
+  </div>
+  <script src="main.js"></script>
+  <script src="game.js"></script>
+  <script src="updates.js"></script>
+  <script src="mods.js"></script>
+  <script src="server.js"></script>
+  <script src="srvset.js"></script>
+</body>
+</html>

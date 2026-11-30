@@ -1,0 +1,66 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "PSAXI-Offline",
+  "version": "0.1.0",
+  "identifier": "com.playsquadarcade.offline",
+  "build": {
+    "frontendDist": "../src"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "PSAXI-Offline",
+        "width": 1040,
+        "height": 700,
+        "minWidth": 880,
+        "minHeight": 600,
+        "resizable": true,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis",
+      "appimage"
+    ],
+    "publisher": "Play Squad Arcade",
+    "shortDescription": "PSAXI-Offline: play PSA XI offline or on your LAN",
+    "longDescription": "All-in-one offline Final Fantasy XI experience: runs a local PSA XI (LandSandBoat) server and starts the game connected to it. Solo, dual box and LAN play.",
+    "category": "Game",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "displayLanguageSelector": false
+      }
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEI5RDI1ODc1NDBBRTIxQUQKUldTdElhNUFkVmpTdWJtT1lhZlZraGdTcHA1aE4wTjJuNTRZakc5WENNRU5kaFZ0WGNQN3BLZEMK",
+      "endpoints": [
+        "https://github.com/PlaySquadArcade/psaxi-offline/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}

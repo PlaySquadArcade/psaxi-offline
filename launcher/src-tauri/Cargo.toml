@@ -1,0 +1,56 @@
+[package]
+name = "psaxi-offline"
+version = "0.1.0"
+description = "PSAXI-Offline launcher and local server supervisor"
+authors = ["Play Squad Arcade"]
+license = "GPL-3.0-or-later"
+edition = "2021"
+
+[lib]
+name = "psaxi_offline_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# TLS 1.3 to the LandSandBoat auth server. Uses ring (no cmake/nasm needed) and
+# works on Windows 10, whose built-in SChannel lacks TLS 1.3.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "logging"] }
+sha2 = "0.10"
+# Reads the server's self-signed X.509 v1 certificate, which webpki rejects.
+x509-parser = "0.18"
+tauri-plugin-updater = "2.14.0"
+tauri-plugin-process = "2.4.0"
+minisign-verify = "0.3.0"
+# HTTPS (GitHub releases) with the ring provider installed at startup.
+reqwest = { version = "0.13", default-features = false, features = ["gzip", "rustls-no-provider"] }
+base64 = "0.23.1"
+tokio = { version = "1.53.3", features = ["time", "rt", "sync"] }
+# Server bundle archives (.zip on Windows, .tar.gz on Linux) and gzipped SQL dumps.
+flate2 = "1"
+tar = "0.4"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+# LAN address for Host mode.
+local-ip-address = "0.6"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+# Optional "remember password" via Windows Credential Manager.
+keyring = { version = "3", features = ["windows-native"] }
+# ShellExecuteExW: starts Ashita-cli (manifest requires admin) with a UAC prompt.
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Console", "Win32_System_JobObjects", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62", features = ["Win32_Devices_HumanInterfaceDevice", "Win32_Foundation", "Win32_Media_Audio", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_LibraryLoader", "Win32_System_Variant"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

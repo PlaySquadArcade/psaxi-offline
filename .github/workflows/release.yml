@@ -1,0 +1,139 @@
+# Builds everything and publishes a GitHub release, marked latest:
+#   - the launcher: Windows NSIS installer, Linux AppImage (signed for the Tauri updater)
+#   - the server bundles (server.yml): LandSandBoat + MariaDB + Node + PSA XI
+#   - portable downloads: launcher + server in one archive
+#   - the update feeds the launcher reads (only when "Check for updates" is on):
+#     latest.json (launcher) and psaxi-offline-server-<platform>.json (+ .sig)
+#
+# Secrets: TAURI_SIGNING_PRIVATE_KEY (+ _PASSWORD) sign updates; PSAXI_DEPLOY_KEY reads
+# the private PlaySquadArcade/psaxi repo (modules + dashboard).
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+    inputs:
+      psaxi_ref:
+        description: PlaySquadArcade/psaxi branch, tag or commit
+        required: false
+        default: main
+      notes:
+        description: Release notes
+        required: false
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  server:
+    uses: ./.github/workflows/server.yml
+    with:
+      psaxi_ref: ${{ inputs.psaxi_ref || 'main' }}
+    secrets:
+      PSAXI_DEPLOY_KEY: ${{ secrets.PSAXI_DEPLOY_KEY }}
+
+  launcher-windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: launcher/src-tauri
+      - name: Build
+        working-directory: launcher
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          npm ci --no-audit --no-fund
+          npx tauri build --bundles nsis
+          mkdir -p ../out
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe ../out/
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe.sig ../out/
+          cp src-tauri/target/release/psaxi-offline.exe ../out/PSAXI-Offline.exe
+          ls -l ../out
+      - uses: actions/upload-artifact@v5
+        with:
+          name: launcher-windows
+          path: out/*
+
+  launcher-linux:
+    # 22.04's older glibc keeps the AppImage runnable on SteamOS and most distros.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: launcher/src-tauri
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev \
+            libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf file
+      - name: Test
+        working-directory: launcher/src-tauri
+        run: cargo test --locked
+      - name: Build
+        working-directory: launcher
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          NO_STRIP: "true"
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          npm ci --no-audit --no-fund
+          npx tauri build --bundles appimage
+          mkdir -p ../out
+          cp src-tauri/target/release/bundle/appimage/*.AppImage ../out/
+          cp src-tauri/target/release/bundle/appimage/*.AppImage.sig ../out/
+          ls -l ../out
+      - uses: actions/upload-artifact@v5
+        with:
+          name: launcher-linux
+          path: out/*
+
+  publish:
+    needs: [server, launcher-windows, launcher-linux]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v5
+        with:
+          path: art
+      - name: Assemble release
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          BUNDLE_VERSION: ${{ needs.server.outputs.bundle_version }}
+          PSAXI_REF: ${{ needs.server.outputs.psaxi_ref }}
+          NOTES: ${{ inputs.notes }}
+          REPO: ${{ github.repository }}
+        run: tools/assemble-release.sh art release
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          . release/release.env
+          gh release create "$TAG" release/assets/* \
+            --repo "${{ github.repository }}" \
+            --title "$TITLE" \
+            --notes-file release/notes.md \
+            --latest

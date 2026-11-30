@@ -1,0 +1,52 @@
+##########################################################################
+#
+# PSAXI-Offline built-in Ashita script
+#
+# This script runs at game start. Edit freely — the launcher only
+# overwrites this file if it's missing (not on updates).
+#
+# Commands start with '/'. Comments start with '#'.
+#
+##########################################################################
+
+##########################################################################
+# Load Plugins and Addons
+##########################################################################
+
+# ═══ PSAXI ADDONS (managed by launcher — do not edit) ═══
+
+
+/load addons
+/load screenshot
+/addon load distance
+/addon load fps
+/addon load move
+# /addon load psaxipresence   (enable after setting Discord app id)
+/addon load timestamp
+# ═══ END PSAXI ADDONS ═══
+
+##########################################################################
+# Keybinds
+##########################################################################
+
+/bind insert /ashita
+/bind SYSRQ /screenshot hide
+/bind $^v /paste
+/bind F11 /ambient
+/bind F12 /fps
+
+##########################################################################
+# Plugin/Addon Configuration
+#
+# The wait is required — addons won't see commands without it.
+##########################################################################
+/wait 3
+##########################################################################
+# ═══ PSAXI CONFIG (managed by launcher — do not edit) ═══
+
+/fps 2
+# ═══ END PSAXI CONFIG ═══
+
+# ═══ USER MANAGED CONFIG ═══
+
+/ambient 255 255 255
