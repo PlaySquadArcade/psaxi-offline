@@ -83,11 +83,14 @@ jobs:
         run: |
           docker build -q -t psaxi-offline-luajit -f bundle/common/Dockerfile.luajit bundle/common
           bundle/common/build-common.sh lsb psaxi common-out
+          # One file instead of ~25k: the Windows runner failed to download/extract
+          # the many-file artifact (run 46333993803).
+          tar -C common-out -cf server-common.tar server
 
       - uses: actions/upload-artifact@v7
         with:
           name: server-common
-          path: common-out/server
+          path: server-common.tar
           compression-level: 1
           retention-days: 3
 
@@ -108,7 +111,10 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: server-common
-          path: common/server
+          path: common-dl
+
+      - name: Unpack common part
+        run: mkdir -p common && tar -C common -xf common-dl/server-common.tar && rm -rf common-dl
 
       - name: Restore compiler cache
         uses: actions/cache@v5
@@ -172,7 +178,17 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: server-common
-          path: common/server
+          path: common-dl
+
+      - name: Unpack common part
+        shell: pwsh
+        run: |
+          git config --system core.longpaths true
+          New-Item -ItemType Directory -Force common | Out-Null
+          tar -C common -xf common-dl/server-common.tar
+          if ($LASTEXITCODE -ne 0) { throw "tar failed" }
+          Remove-Item -Recurse -Force common-dl
+          if (-not (Test-Path common/server/schema/settings.json)) { throw "common part incomplete" }
 
       - name: Build
         shell: pwsh

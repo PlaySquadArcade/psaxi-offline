@@ -63,7 +63,7 @@ jobs:
           cp src-tauri/target/release/bundle/nsis/*-setup.exe.sig ../out/
           cp src-tauri/target/release/psaxi-offline.exe ../out/PSAXI-Offline.exe
           ls -l ../out
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: launcher-windows
           path: out/*
@@ -102,7 +102,7 @@ jobs:
           cp src-tauri/target/release/bundle/appimage/*.AppImage ../out/
           cp src-tauri/target/release/bundle/appimage/*.AppImage.sig ../out/
           ls -l ../out
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: launcher-linux
           path: out/*
@@ -115,8 +115,13 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
+          pattern: launcher-*
+          path: art
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: server-*-x64
           path: art
       - name: Assemble release
         env:
