@@ -7,3 +7,4 @@ release/
 art/
 *.log
 .env
+snapshots/

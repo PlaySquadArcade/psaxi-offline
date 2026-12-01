@@ -22,7 +22,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use super::{db, lan, proc};
+use super::{db, lan, patch, proc};
 
 /// Everything the supervisor needs, written by the launcher as run.json.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -269,8 +269,20 @@ fn run(cfg: &RunConfig, shared: &Shared, log: &Logger, job: Option<&proc::Job>) 
         }
         log.line("mariadb ready");
         let creds = database.ensure_login(&cfg.data_dir.join("db-login.json"))?;
+        // Dropped-in patches (e.g. a live server snapshot) before the schema check,
+        // so the bundle's static tables and PSA XI tweaks still apply on top.
+        if patch::list(&cfg.data_dir).iter().any(|p| p.state == "pending") {
+            shared.set("starting", "Applying server patches (backing up the database first)…");
+            let n = patch::apply_pending(&cfg.data_dir, &database, &|l| log.line(l))?;
+            log.line(&format!("{n} patch(es) applied"));
+        }
         prepare_schema(cfg, &database, shared, log)?;
         apply_runtime_sql(cfg, &database)?;
+        match patch::apply_overlay(&cfg.data_dir, &cfg.bundle_dir) {
+            Ok(0) => {}
+            Ok(n) => log.line(&format!("overlay: {n} file(s)")),
+            Err(e) => log.line(&format!("overlay failed: {e}")),
+        }
         write_init_txt(&cfg.bundle_dir, &lsb, &cfg.modules)?;
         write_settings_lua(&lsb, &cfg.env)?;
         if stopping(shared) {

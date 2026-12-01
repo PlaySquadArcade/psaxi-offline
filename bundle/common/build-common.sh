@@ -15,6 +15,15 @@ mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
 S="$OUT/server"
 rm -rf "$S"; mkdir -p "$S/lsb/settings" "$S/lsb/log" "$S/schema" "$S/db"
 
+echo "== LSB enum codegen"
+# CMake normally generates scripts/enum/*.codegen.lua (xi.zone, xi.job, xi.effect, ...) in the
+# source tree; this part is built without CMake, so run the generator directly.
+docker run --rm -v "$LSB:/lsb" -w /lsb -u "$(id -u):$(id -g)" -e HOME=/tmp -e PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    python:3.12-slim sh -c 'pip install -q --user jinja2 "jsonschema>=4.18" ruamel.yaml && python -m tools.codegen /tmp/codegen-build'
+n=$(ls "$LSB"/scripts/enum/*.codegen.lua 2>/dev/null | wc -l)
+[ "$n" -gt 0 ] && [ -f "$LSB/scripts/enum/zone.codegen.lua" ] || { echo "enum codegen produced no Lua files" >&2; exit 1; }
+echo "$n generated enum files"
+
 echo "== LSB runtime files"
 cp -r "$LSB/scripts" "$LSB/data" "$LSB/modules" "$LSB/res" "$S/lsb/"
 cp -r "$LSB/settings/default" "$S/lsb/settings/default"

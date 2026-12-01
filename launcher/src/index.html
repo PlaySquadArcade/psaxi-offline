@@ -155,6 +155,21 @@
           </div>
         </div>
 
+        <div class="group"><h3>Import a server snapshot</h3>
+          <div class="stack">
+            <div class="dropzone" id="patch-drop" tabindex="0" role="button" aria-describedby="patch-hint">
+              <strong>Drop a server patch (.zip) here</strong>
+              <span>or click to choose one. A snapshot of an online server brings its accounts and characters over.</span>
+            </div>
+            <p class="hint" id="patch-hint">Patches apply the next time the server starts. Your current database is backed up first; a restore patch is saved in the backups folder.</p>
+            <div id="patch-list" class="patch-list"></div>
+            <div class="btns">
+              <button type="button" class="secondary small" id="patch-folder">Open patches folder</button>
+              <button type="button" class="secondary small" id="patch-backups">Open backups folder</button>
+            </div>
+          </div>
+        </div>
+
         <div class="group"><h3>Server files</h3>
           <div class="stack">
             <p class="hint" id="srv-bundle"></p>

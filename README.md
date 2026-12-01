@@ -39,6 +39,19 @@ Ashita v4 client folder works, so you can keep playing even if the PSA client se
 **Server tab**: start, stop and restart; per-process status; live logs; open the web dashboard; and
 download or update the server files.
 
+**Importing a server (snapshots and patches)**: drag a server patch `.zip` onto the launcher window, or use
+*Import a server snapshot* on the Server tab (you can also drop the file into `server-data/patches/` by hand). It
+applies on the next server start: the current database is backed up first, and a `restore-*.zip` is saved in
+`server-data/backups/`. Dropping that file in restores the old database the same way. A patch holds
+`psaxi-patch.json`, an optional `db/xidb.sql.gz` (the game database), and optional `files/lsb/...` or
+`files/web/...` files laid over the server folder. Those files are kept across server updates.
+
+Making a snapshot of the online server (run on the server host): `tools/snapshot-live.sh [out-dir]`. It dumps the live
+database without locking it, so players stay online. The scrub runs in a throwaway MariaDB 11.4, the version the
+launcher bundles: every account password becomes `password`, emails are cleared, and sessions, TOTP secrets, trust
+tokens, IP records and audit and chat logs are wiped. The output is `snapshots/psaxi-live-<time>.zip`. It still has
+every account name and character, so share it only with the people it's meant for; `snapshots/` is gitignored.
+
 **Server settings tab** (applies on the next server start):
 
 - The PSA XI changes as plain controls: EXP rates, skill-ups, crafting, fishing, movement speed, resting tick,

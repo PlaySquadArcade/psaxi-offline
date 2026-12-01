@@ -204,6 +204,7 @@ $("srv-start").addEventListener("click", () =>
       await startServer(msg);
       await waitReady(msg);
       setMsg(msg, "Server is running.", "ok");
+      refreshPatches();
     } catch (err) {
       setMsg(msg, errText(err), "err");
     }
@@ -456,13 +457,132 @@ $("acc-refresh").addEventListener("click", refreshAccounts);
 document.querySelector('.tab[data-tab="accounts"]').addEventListener("click", refreshAccounts);
 document.querySelector('.tab[data-tab="server"]').addEventListener("click", () => {
   refreshOverview();
+  refreshPatches();
   refreshLog();
 });
+
+// ---------- server patches (drag and drop) ----------
+async function refreshPatches() {
+  let res;
+  try {
+    res = await invoke("server_patches");
+  } catch {
+    return;
+  }
+  const list = $("patch-list");
+  list.replaceChildren();
+  for (const p of res.patches.slice(0, 8)) {
+    const m = p.manifest;
+    const row = document.createElement("div");
+    row.className = "patch";
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    const title = document.createElement("b");
+    title.textContent = m.name || p.file.split(/[\\/]/).pop();
+    const desc = document.createElement("small");
+    desc.textContent = m.description || (m.database ? "Database" : "") + (p.files ? ` · ${p.files} file(s)` : "");
+    meta.append(title, desc);
+    const right = document.createElement("span");
+    right.className = "btns";
+    const tag = document.createElement("span");
+    tag.className = `tag ${p.state}`;
+    tag.textContent = { pending: "Applies on next start", applied: "Applied", invalid: "Not a valid patch" }[p.state] || p.state;
+    right.append(tag);
+    if (p.state !== "applied") {
+      const rm = document.createElement("button");
+      rm.type = "button";
+      rm.className = "secondary small";
+      rm.textContent = "Remove";
+      rm.addEventListener("click", async () => {
+        try {
+          await invoke("server_remove_patch", { file: p.file });
+        } catch (err) {
+          setMsg($("srv-msg"), errText(err), "err");
+        }
+        refreshPatches();
+      });
+      right.append(rm);
+    }
+    row.append(meta, right);
+    list.append(row);
+  }
+  $("patch-folder").onclick = () => invoke("open_external", { target: res.dir }).catch((e) => setMsg($("srv-msg"), errText(e), "err"));
+  $("patch-backups").onclick = () =>
+    invoke("open_external", { target: res.backupsDir }).catch(() => setMsg($("srv-msg"), "No backups yet: one is made when a patch is applied.", "info"));
+}
+
+async function patchQueued(info) {
+  const msg = $("srv-msg");
+  showTab("server");
+  await refreshPatches();
+  const what = info.manifest.description || info.manifest.name;
+  const replaces = info.manifest.replace_database ? " It replaces every account and character on this server (a backup is made first)." : "";
+  if (srvStatus && srvStatus.phase !== "stopped" && srvStatus.phase !== "error") {
+    if (confirm(`Patch added: ${what}.${replaces}\n\nRestart the server now to apply it?`)) {
+      try {
+        await restartServer(msg);
+        setMsg(msg, "Patch applied and the server restarted.", "ok");
+      } catch (err) {
+        setMsg(msg, errText(err), "err");
+      }
+      refreshPatches();
+      return;
+    }
+    setMsg(msg, "Patch added. It applies on the next server start.", "ok");
+  } else {
+    setMsg(msg, `Patch added: it applies when the server starts.${replaces}`, "ok");
+  }
+}
+
+async function addPatch(path) {
+  try {
+    await patchQueued(await invoke("server_add_patch", { path }));
+  } catch (err) {
+    showTab("server");
+    setMsg($("srv-msg"), errText(err), "err");
+  }
+}
+
+$("patch-drop").addEventListener("click", async () => {
+  try {
+    const info = await invoke("server_pick_patch");
+    if (info) await patchQueued(info);
+  } catch (err) {
+    setMsg($("srv-msg"), errText(err), "err");
+  }
+});
+$("patch-drop").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    $("patch-drop").click();
+  }
+});
+
+// Files dropped anywhere on the window: a .zip is treated as a server patch.
+(() => {
+  const win = window.__TAURI__?.webviewWindow?.getCurrentWebviewWindow?.() || window.__TAURI__?.window?.getCurrentWindow?.();
+  if (!win?.onDragDropEvent) return;
+  win.onDragDropEvent((ev) => {
+    const p = ev.payload;
+    if (p.type === "enter" || p.type === "over") document.body.classList.add("drag-over");
+    else document.body.classList.remove("drag-over");
+    if (p.type !== "drop") return;
+    const zips = (p.paths || []).filter((f) => f.toLowerCase().endsWith(".zip"));
+    if (!zips.length) {
+      if ((p.paths || []).length) setMsg($("srv-msg"), "Drop a server patch .zip file.", "err");
+      return;
+    }
+    (async () => {
+      for (const z of zips) await addPatch(z);
+    })();
+  });
+})();
 
 // ---------- boot ----------
 (async () => {
   while (!state) await sleep(50);
   await refreshOverview();
+  refreshPatches();
   if (!overview?.bundle && usesLocalServer() && state.settings.gameDir) showTab("server");
   setInterval(pollStatus, 3000);
   setInterval(() => {

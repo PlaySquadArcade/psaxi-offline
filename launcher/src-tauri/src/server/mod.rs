@@ -8,6 +8,7 @@ pub mod db;
 pub mod lan;
 pub mod preset;
 pub mod proc;
+pub mod patch;
 pub mod supervisor;
 
 use std::{
@@ -457,6 +458,53 @@ pub async fn server_pick_dir(app: AppHandle) -> Result<Option<String>, String> {
     s.server_dir = Some(path.display().to_string());
     settings::save(&app, &s)?;
     Ok(Some(path.display().to_string()))
+}
+
+/// Queued and applied server patches, plus where to drop them by hand.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Patches {
+    pub dir: String,
+    pub backups_dir: String,
+    pub patches: Vec<patch::PatchInfo>,
+}
+
+#[tauri::command]
+pub fn server_patches(app: AppHandle) -> Result<Patches, String> {
+    let data = server_data_dir(&app)?;
+    let dir = patch::patches_dir(&data);
+    let _ = fs::create_dir_all(&dir);
+    Ok(Patches { dir: dir.display().to_string(), backups_dir: patch::backups_dir(&data).display().to_string(), patches: patch::list(&data) })
+}
+
+/// Checks a patch .zip (dropped on the window or picked) and queues it for the next start.
+#[tauri::command]
+pub async fn server_add_patch(app: AppHandle, path: String) -> Result<patch::PatchInfo, String> {
+    let data = server_data_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || patch::queue(Path::new(&path), &data)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn server_pick_patch(app: AppHandle) -> Result<Option<patch::PatchInfo>, String> {
+    let handle = app.clone();
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        handle.dialog().file().set_title("Select a PSAXI-Offline server patch").add_filter("Server patch", &["zip"]).blocking_pick_file()
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    let Some(path) = picked.and_then(|p| p.into_path().ok()) else { return Ok(None) };
+    server_add_patch(app, path.display().to_string()).await.map(Some)
+}
+
+/// Removes a patch that has not been applied yet.
+#[tauri::command]
+pub fn server_remove_patch(app: AppHandle, file: String) -> Result<(), String> {
+    let dir = patch::patches_dir(&server_data_dir(&app)?);
+    let p = Path::new(&file);
+    if p.parent() != Some(dir.as_path()) {
+        return Err("Only queued patches can be removed.".into());
+    }
+    fs::remove_file(p).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

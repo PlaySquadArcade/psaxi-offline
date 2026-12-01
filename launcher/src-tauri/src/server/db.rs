@@ -206,16 +206,57 @@ impl Db {
     pub fn import(&self, file: &Path) -> Result<(), String> {
         let f = fs::File::open(file).map_err(|e| format!("Could not open {}: {e}", file.display()))?;
         let f = std::io::BufReader::with_capacity(1 << 20, f);
-        let mut reader: Box<dyn Read> = if file.extension().is_some_and(|e| e == "gz") {
+        let reader: Box<dyn Read> = if file.extension().is_some_and(|e| e == "gz") {
             Box::new(flate2::read::GzDecoder::new(f))
         } else {
             Box::new(f)
         };
+        self.import_reader(reader, &file.display().to_string())
+    }
+
+    /// Feeds SQL into the game database (bulk-load settings around it).
+    pub fn import_reader(&self, mut reader: Box<dyn Read + '_>, label: &str) -> Result<(), String> {
         // Faster bulk load; the import files set their own session variables too.
         let mut prefix: &[u8] = b"SET FOREIGN_KEY_CHECKS=0; SET UNIQUE_CHECKS=0; SET autocommit=0;\n";
         let mut suffix: &[u8] = b"\nCOMMIT;\n";
         let mut chained = (&mut prefix).chain(reader.as_mut()).chain(&mut suffix);
-        self.run_sql(Some(DATABASE), &mut chained).map(|_| ()).map_err(|e| format!("{}: {e}", file.display()))
+        self.run_sql(Some(DATABASE), &mut chained).map(|_| ()).map_err(|e| format!("{label}: {e}"))
+    }
+
+    /// Dumps the game database to a .sql.gz file with the bundled mariadb-dump.
+    pub fn dump(&self, out: &Path) -> Result<(), String> {
+        let exe = find(&self.mariadb_dir, &["mariadb-dump", "mysqldump"]).ok_or("mariadb-dump is not in this server bundle")?;
+        let mut cmd = proc::child_command(&exe);
+        cmd.arg("--no-defaults")
+            .arg("--protocol=TCP")
+            .arg("-h127.0.0.1")
+            .arg(format!("-P{}", self.port))
+            .arg("-uroot")
+            .args(["--single-transaction", "--quick", "--skip-lock-tables", "--no-tablespaces", "--routines", "--triggers", "--hex-blob"])
+            .arg("--default-character-set=utf8mb4")
+            .arg(DATABASE)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = cmd.spawn().map_err(|e| format!("Could not run mariadb-dump: {e}"))?;
+        let mut stdout = child.stdout.take().ok_or("no stdout")?;
+        let mut err = child.stderr.take();
+        let reader_err = std::thread::spawn(move || {
+            let mut s = String::new();
+            if let Some(e) = err.as_mut() {
+                let _ = e.read_to_string(&mut s);
+            }
+            s
+        });
+        let file = fs::File::create(out).map_err(|e| format!("Could not write {}: {e}", out.display()))?;
+        let mut gz = flate2::write::GzEncoder::new(std::io::BufWriter::new(file), flate2::Compression::default());
+        let copied = std::io::copy(&mut stdout, &mut gz).and_then(|_| gz.finish().map(|_| ()));
+        let status = child.wait().map_err(|e| e.to_string())?;
+        let stderr = reader_err.join().unwrap_or_default();
+        if let Err(e) = copied.map_err(|e| e.to_string()).and_then(|_| if status.success() { Ok(()) } else { Err(stderr.trim().to_string()) }) {
+            let _ = fs::remove_file(out);
+            return Err(format!("mariadb-dump failed: {e}"));
+        }
+        Ok(())
     }
 
     /// Creates the game database and its login (first setup), or returns the

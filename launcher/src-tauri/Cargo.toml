@@ -1,6 +1,6 @@
 [package]
 name = "psaxi-offline"
-version = "0.1.0"
+version = "0.1.1"
 description = "PSAXI-Offline launcher and local server supervisor"
 authors = ["Play Squad Arcade"]
 license = "GPL-3.0-or-later"
